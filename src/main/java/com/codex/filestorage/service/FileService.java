@@ -37,7 +37,8 @@ public class FileService {
     private final ApplicationEventPublisher eventPublisher;
     private final RequestFingerPrintService requestFingerPrintService;
     private final UploadInitializationService uploadInitService;
-    
+    private final UploadSessionService uploadSessionService;
+
     private Membership validateMembership(UUID organizationId, UUID userId , UserRole requiredRole) {
         Membership membership = membershipRepository.findByOrganizationId_IdAndUserId_Id(organizationId, userId)
             .orElseThrow(() -> new RuntimeException("User not a member of organization"));
@@ -85,11 +86,15 @@ public class FileService {
 
         String uploadUrl = minioService.generatePresignedUrl(
                 metadata.getStorageKey());
+       
+        String sessionToken = uploadSessionService.createToken(metadata.getId(), organizationId, userId);
 
         return new FileUploadResponseDto(
                 metadata.getId(),
                 uploadUrl,
-                metadata.getStorageKey());
+                metadata.getStorageKey(),
+                sessionToken
+            );
     }
     @Transactional(readOnly = true)
     public String getDownloadUrl(UUID organizationId, UUID userId, UUID fileId) {
@@ -134,23 +139,23 @@ public class FileService {
     public void completeUpload(
         UUID organizationId,
         UUID userId,
-        UUID fileId
+        UUID fileId,
+        String sessionToken
     ) {
-        // 1. Validate membership
-        Membership membership = membershipRepository
-            .findByOrganizationId_IdAndUserId_Id(organizationId, userId)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "User is not a member"
-            ));
+        
+        boolean validSession = uploadSessionService.validateToken(
+            sessionToken,
+            fileId,
+            organizationId,
+            userId
+        );
 
-        if (membership.getRole() != UserRole.WRITER
-                && membership.getRole() != UserRole.ADMIN) {
+        if (!validSession) {
             throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Writer role required"
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid or expired upload session"
             );
         }
-
-        // 2. Find metadata within this organization
         FileMetaData metadata = fileMetaDataRepository
             .findByIdAndOrganizationId_IdAndIsDeletedFalse(
                 fileId, organizationId
@@ -158,7 +163,7 @@ public class FileService {
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "File not found"
             ));
-
+        
         // 3. Idempotent retry: already completed
         if (metadata.getUploadStatus() == UploadStatus.COMPLETED) {
             return;
@@ -199,7 +204,6 @@ public class FileService {
             return;
         }
 
-        // 6. Another concurrent request may have completed it.
         FileMetaData latest = fileMetaDataRepository
             .findByIdAndOrganizationId_IdAndIsDeletedFalse(
                 fileId, organizationId

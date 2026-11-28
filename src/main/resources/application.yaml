@@ -67,4 +67,16 @@ minio:
 app:
   upload-session:
     secret: ${UPLOAD_SESSION_SECRET}
-    ttl-seconds: 900
+    ttl-seconds: 1200
+
+resilience4j:
+  retry:
+    instances:
+      minioMetadata:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 2s
+        retry-exceptions:
+          - com.codex.filestorage.exception.MinioTransientException

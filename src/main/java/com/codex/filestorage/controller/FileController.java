@@ -84,10 +84,11 @@ public class FileController {
     public ResponseEntity<Void> autoComplete(
         @RequestHeader("X-Organizarion-Id") UUID organizationId ,
         @RequestHeader("X-User-Id") UUID userId,
+        @RequestHeader("X-Upload-Session") String sessionToken,
         @PathVariable UUID fileId
     )
     {
-            fileService.completeUpload(organizationId, userId, fileId);
+            fileService.completeUpload(organizationId, userId, fileId , sessionToken);
 
             return ResponseEntity.noContent().build();
     }
