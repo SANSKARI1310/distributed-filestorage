@@ -16,6 +16,17 @@ spring:
           uri: lb://core-file-service
           predicates:
             - Path=/api/v1/files/**
+          filters:
+          - name: CircuitBreaker
+            args:
+              name: storageServiceCircuitBreaker
+              fallbackUri: forward:/fallback/storage
+              statusCodes:
+                - 500
+                - 502
+                - 503
+                - 504
+
 
     discovery:
       client:
@@ -61,3 +72,16 @@ management:
   metrics:
     tags:
       application: platform-gateway
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      storageServiceCircuitBreaker:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 
 import com.codex.filestorage.config.MinioProperties;
 import com.codex.filestorage.exception.MinioTransientException;
-
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
@@ -102,6 +102,7 @@ public class MinioService {
         }
     }
 
+    @CircuitBreaker(name = "minioMetaData")
     @Retry(name = "minioMetadata")
     public OptionalLong getObjectSizeIfExists(String storageKey) {
         try {
