@@ -9,9 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.codex.filestorage.entity.FileMetaData;
 import com.codex.filestorage.entity.UploadStatus;
 import java.util.UUID;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import java.util.List;
 
 @Repository 
 public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID> {
@@ -20,6 +22,10 @@ public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID
     Optional<FileMetaData> findByStorageKeyAndOrganizationId_Id(UUID organizationId, String storageKey);
     Page<FileMetaData> findAllByOrganizationId_IdAndIsDeletedFalse(UUID organizationId, Pageable pageable);
     Optional<FileMetaData> findByOrganizationId_IdAndIdempotencyKey(UUID organizationId,String idempotencyKey);
+    Optional<FileMetaData> findByIdAndOrganizationId_Id(
+    UUID fileId,
+    UUID organizationId
+    );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
@@ -37,4 +43,39 @@ public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID
         @Param("pending") UploadStatus pending,
         @Param("completed") UploadStatus completed
     );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("""
+        UPDATE FileMetaData f
+        SET f.isDeleted = true
+        WHERE f.id = :fileId
+        AND f.organizationId.id = :organizationId
+        AND f.isDeleted = false
+    """)
+    int markDeleted(
+        @Param("fileId") UUID fileId,
+        @Param("organizationId") UUID organizationId
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE FileMetaData f
+        SET f.uploadStatus = :failed
+        WHERE f.id = :fileId
+        AND f.uploadStatus = :pending
+        AND f.isDeleted = false
+        AND f.createdAt < :cutoff
+    """)
+    int markUploadFailed(
+        @Param("fileId") UUID fileId,
+        @Param("pending") UploadStatus pending,
+        @Param("failed") UploadStatus failed,
+        @Param("cutoff") OffsetDateTime cutoff
+    );
+
+    List<FileMetaData> findTop100ByUploadStatusAndIsDeletedFalseAndCreatedAtBeforeOrderByCreatedAtAsc(
+    UploadStatus status,
+    OffsetDateTime cutoff
+    ); 
 }

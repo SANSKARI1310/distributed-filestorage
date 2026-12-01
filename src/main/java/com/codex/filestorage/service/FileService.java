@@ -122,19 +122,28 @@ public class FileService {
     }
 
     @Transactional
-    public void deleteFile(UUID organizationId, UUID fileId , UUID userId) {
+    public void deleteFile(UUID organizationId, UUID fileId, UUID userId) {
 
         validateMembership(organizationId, userId, UserRole.WRITER);
-        FileMetaData metadata = fileMetaDataRepository.findById(fileId).orElseThrow(() -> new RuntimeException("File not found"));
-        
-        metadata.setIsDeleted(true);
-        fileMetaDataRepository.save(metadata);
 
-        storageUsageRepository.decrementUsage(organizationId, metadata.getFileSize());
-        
-        eventPublisher.publishEvent(new FileEventDelete(metadata.getStorageKey()));
-        
-    }
+        FileMetaData metadata = fileMetaDataRepository
+            .findByIdAndOrganizationId_Id(fileId, organizationId)
+            .orElseThrow(() -> new RuntimeException("File not found"));
+        if (metadata.getIsDeleted()) {
+            return;
+        }
+        int updated = fileMetaDataRepository.markDeleted(fileId, organizationId);
+        if (updated == 0) {
+            return;
+        }
+        storageUsageRepository.decrementUsage(
+            organizationId,
+            metadata.getFileSize()
+        );
+        eventPublisher.publishEvent(
+            new FileEventDelete(metadata.getStorageKey())
+        );
+}
     
     public void completeUpload(
         UUID organizationId,
