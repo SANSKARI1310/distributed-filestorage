@@ -84,6 +84,12 @@ public class FileService {
             }
         }
 
+        if (metadata.getUploadStatus() != UploadStatus.PENDING) {
+            throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Upload is no longer pending"
+        );
+        }
         String uploadUrl = minioService.generatePresignedUrl(
                 metadata.getStorageKey());
        

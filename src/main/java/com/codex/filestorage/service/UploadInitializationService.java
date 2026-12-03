@@ -76,9 +76,13 @@ public class UploadInitializationService {
         }
 
         // 5. Create metadata
-        String storageKey = organizationId + "/" + UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+
+        String storageKey = "organizations/" + organizationId
+        + "/files/" + fileId;
 
         FileMetaData metadata = FileMetaData.builder()
+                .id(fileId)
                 .organizationId(org)
                 .uploadedById(user)
                 .storageKey(storageKey)

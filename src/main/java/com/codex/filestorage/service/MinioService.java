@@ -14,9 +14,13 @@ import io.github.resilience4j.retry.annotation.Retry;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
 import io.minio.Http.Method;
+import io.minio.ListObjectsArgs;
 import io.minio.RemoveObjectArgs;
 import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
+import io.minio.ListObjectsArgs;
+import io.minio.Result;
+import io.minio.messages.Item;
 import io.minio.errors.ErrorResponseException;
 
 import lombok.RequiredArgsConstructor;
@@ -165,5 +169,14 @@ public class MinioService {
         }
 
         return false;
+    }
+
+    public Iterable<Result<Item>> listObjects() {
+    return minioClient.listObjects(
+            ListObjectsArgs.builder()
+                    .bucket(minioProperties.getBucketName())
+                    .recursive(true)
+                    .build()
+    );
     }
 }
