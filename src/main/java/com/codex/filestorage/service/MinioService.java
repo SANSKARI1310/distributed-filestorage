@@ -2,9 +2,10 @@
 package com.codex.filestorage.service;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
-
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.codex.filestorage.config.MinioProperties;
@@ -22,7 +23,7 @@ import io.minio.ListObjectsArgs;
 import io.minio.Result;
 import io.minio.messages.Item;
 import io.minio.errors.ErrorResponseException;
-
+import com.codex.filestorage.service.MinioObjectPage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,6 +34,7 @@ public class MinioService {
 
     private final MinioClient minioClient;
     private final MinioProperties minioProperties;
+    private static final int PAGE_SIZE = 500;
 
     public String generatePresignedUrl(String storageKey) {
         try {
@@ -178,5 +180,47 @@ public class MinioService {
                     .recursive(true)
                     .build()
     );
+    }
+
+    public MinioObjectPage listObjectKeys(String startAfter) {
+
+        try {
+                ListObjectsArgs.Builder args = ListObjectsArgs.builder()
+                    .bucket(minioProperties.getBucketName())
+                    .recursive(true)
+                    .maxKeys(PAGE_SIZE + 1);
+
+                if (startAfter != null && !startAfter.isBlank()) {
+                    args.startAfter(startAfter);
+                }
+
+            Iterable<Result<Item>> results =
+                minioClient.listObjects(args.build());
+
+            List<String> keys = new ArrayList<>(PAGE_SIZE);
+            boolean hasMore = false;
+
+            for (Result<Item> result : results) {
+
+                Item item = result.get();
+
+                if (keys.size() == PAGE_SIZE) {
+                    hasMore = true;
+                    break;
+                }
+
+                keys.add(item.objectName());
+            }
+
+            String nextCursor = hasMore
+                ? keys.get(keys.size() - 1)
+                : null;
+
+            return new MinioObjectPage(keys, nextCursor);
+
+        } catch (Exception e) {
+            log.error("Failed to list MinIO objects", e);
+            throw new RuntimeException("Could not list MinIO objects", e);
+        }
     }
 }

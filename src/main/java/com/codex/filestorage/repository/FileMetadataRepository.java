@@ -13,7 +13,10 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+
 import java.util.List;
+import java.util.Collection;
 
 @Repository 
 public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID> {
@@ -78,4 +81,13 @@ public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID
     UploadStatus status,
     OffsetDateTime cutoff
     ); 
+
+    List<StorageObjectMetadata> findAllByStorageKeyIn(
+    Collection<String> storageKeys
+    );
+
+    Slice<StorageObjectMetadata> findByUploadStatusAndIsDeletedFalse(
+    UploadStatus uploadStatus,
+    Pageable pageable
+    );
 }
