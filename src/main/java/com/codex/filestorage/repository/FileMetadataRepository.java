@@ -90,4 +90,8 @@ public interface FileMetadataRepository extends JpaRepository<FileMetaData, UUID
     UploadStatus uploadStatus,
     Pageable pageable
     );
+
+    boolean existsByStorageKey(String storageKey);
+
+    Optional<StorageObjectMetadata> findByStorageKey(String storageKey);
 }

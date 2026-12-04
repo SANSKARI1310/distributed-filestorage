@@ -182,45 +182,48 @@ public class MinioService {
     );
     }
 
-    public MinioObjectPage listObjectKeys(String startAfter) {
+   public MinioObjectPage listObjectKeys(String startAfter) {
 
-        try {
-                ListObjectsArgs.Builder args = ListObjectsArgs.builder()
-                    .bucket(minioProperties.getBucketName())
-                    .recursive(true)
-                    .maxKeys(PAGE_SIZE + 1);
+    try {
+        ListObjectsArgs.Builder args = ListObjectsArgs.builder()
+            .bucket(minioProperties.getBucketName())
+            .recursive(true)
+            .maxKeys(PAGE_SIZE + 1);
 
-                if (startAfter != null && !startAfter.isBlank()) {
-                    args.startAfter(startAfter);
-                }
+        if (startAfter != null && !startAfter.isBlank()) {
+            args.startAfter(startAfter);
+        }
 
-            Iterable<Result<Item>> results =
-                minioClient.listObjects(args.build());
+        Iterable<Result<Item>> results =
+            minioClient.listObjects(args.build());
 
-            List<String> keys = new ArrayList<>(PAGE_SIZE);
-            boolean hasMore = false;
+        List<MinioObjectInfo> objects = new ArrayList<>(PAGE_SIZE);
+        boolean hasMore = false;
 
-            for (Result<Item> result : results) {
+        for (Result<Item> result : results) {
 
-                Item item = result.get();
+            Item item = result.get();
 
-                if (keys.size() == PAGE_SIZE) {
-                    hasMore = true;
-                    break;
-                }
-
-                keys.add(item.objectName());
+            if (objects.size() == PAGE_SIZE) {
+                hasMore = true;
+                break;
             }
 
-            String nextCursor = hasMore
-                ? keys.get(keys.size() - 1)
-                : null;
-
-            return new MinioObjectPage(keys, nextCursor);
-
-        } catch (Exception e) {
-            log.error("Failed to list MinIO objects", e);
-            throw new RuntimeException("Could not list MinIO objects", e);
+            objects.add(new MinioObjectInfo(
+                item.objectName(),
+                item.lastModified()
+            ));
         }
+
+        String nextCursor = hasMore
+            ? objects.get(objects.size() - 1).storageKey()
+            : null;
+
+        return new MinioObjectPage(objects, nextCursor);
+
+    } catch (Exception e) {
+        log.error("Failed to list MinIO objects", e);
+        throw new RuntimeException("Could not list MinIO objects", e);
+    }
     }
 }
