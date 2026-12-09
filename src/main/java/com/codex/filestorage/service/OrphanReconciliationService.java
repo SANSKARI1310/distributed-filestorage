@@ -4,6 +4,7 @@ package com.codex.filestorage.service;
 import com.codex.filestorage.entity.UploadStatus;
 import com.codex.filestorage.repository.FileMetadataRepository;
 import com.codex.filestorage.repository.StorageObjectMetadata;
+import com.codex.filestorage.dto.MissingObjectCheckResult;
 import com.codex.filestorage.dto.OrphanReconciliationResult;
 
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Sort;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +39,7 @@ public class OrphanReconciliationService {
 
         if (objects.isEmpty()) {
             return new OrphanReconciliationResult(
-                List.of(), List.of(), List.of()
+                List.of(), List.of(), List.of() , null
             );
         }
 
@@ -104,7 +106,8 @@ public class OrphanReconciliationService {
         return new OrphanReconciliationResult(
             List.copyOf(orphanCandidates),
             List.copyOf(cleanupCandidates),
-            List.copyOf(validObjects)
+            List.copyOf(validObjects),
+            page.nextStartAfter()
         );
     }
 
@@ -114,9 +117,8 @@ public class OrphanReconciliationService {
     }
 
 
-    public List<String> detectMissingObjects(int pageNumber) {
+    public MissingObjectCheckResult detectMissingObjects(int pageNumber) {
 
-    // Fetch a batch of completed, non-deleted files
     Slice<StorageObjectMetadata> metadata =
         fileMetadataRepository.findByUploadStatusAndIsDeletedFalse(
             UploadStatus.COMPLETED,
@@ -127,15 +129,12 @@ public class OrphanReconciliationService {
             )
         );
 
-    List<String> missingObjects = new java.util.ArrayList<>();
+    List<String> missingObjects = new ArrayList<>();
 
     for (StorageObjectMetadata file : metadata.getContent()) {
 
-        boolean exists = minioService.objectExists(
-            file.getStorageKey()
-        );
+        if (!minioService.objectExists(file.getStorageKey())) {
 
-        if (!exists) {
             log.error(
                 "DATA INTEGRITY ISSUE: Completed file missing from MinIO. storageKey={}",
                 file.getStorageKey()
@@ -145,8 +144,11 @@ public class OrphanReconciliationService {
         }
     }
 
-    return missingObjects;
-    }
+    return new MissingObjectCheckResult(
+        List.copyOf(missingObjects),
+        metadata.hasNext()
+    );
+}
 
     public void deleteEligibleObjects(OrphanReconciliationResult result) {
 
@@ -212,4 +214,48 @@ public class OrphanReconciliationService {
             );
         }
     }
+
+    public void reconcile() {
+
+    log.info("Starting storage reconciliation");
+
+    // PART A: MinIO -> PostgreSQL comparison
+    String cursor = null;
+
+    do {
+        OrphanReconciliationResult result = comparePage(cursor);
+
+        // Delete eligible orphaned/deleted/failed objects
+        deleteEligibleObjects(result);
+
+        // Continue to the next MinIO page
+        cursor = result.nextCursor();
+
+    } while (cursor != null);
+
+
+    // PART B: PostgreSQL -> MinIO comparison
+    int pageNumber = 0;
+
+    while (true) {
+
+        MissingObjectCheckResult result =
+            detectMissingObjects(pageNumber);
+
+        if (!result.missingObjects().isEmpty()) {
+            log.error(
+                "Found {} completed files missing from MinIO",
+                result.missingObjects().size()
+            );
+        }
+
+        if (!result.hasNext()) {
+            break;
+        }
+
+        pageNumber++;
+    }
+
+    log.info("Storage reconciliation completed");
+   }
 }

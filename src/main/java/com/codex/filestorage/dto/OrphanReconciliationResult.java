@@ -5,7 +5,8 @@ public record OrphanReconciliationResult
 (
     List<String> orphanCandidates,
     List<String> cleanupCandidates,
-    List<String> validObjects
+    List<String> validObjects,
+    String nextCursor
 ) {
     
 }
