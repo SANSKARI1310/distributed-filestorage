@@ -36,4 +36,8 @@ out/
 ### VS Code ###
 .vscode/
 
+# Local configuration and runtime output
 .env
+.env.*
+*.log
+logs/
